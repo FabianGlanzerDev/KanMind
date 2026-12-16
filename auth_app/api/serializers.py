@@ -1,6 +1,6 @@
-"""Validate account registration data."""
+"""Validate registration and sign-in data."""
 
-from django.contrib.auth import get_user_model
+from django.contrib.auth import authenticate, get_user_model
 from django.db import IntegrityError, transaction
 from rest_framework import serializers
 
@@ -55,3 +55,22 @@ class RegistrationSerializer(serializers.ModelSerializer):
             first_name=first_name,
             last_name=last_name,
         )
+
+
+class LoginSerializer(serializers.Serializer):
+    email = serializers.EmailField(max_length=254)
+    password = serializers.CharField(
+        max_length=128, trim_whitespace=False, write_only=True
+    )
+
+    def validate(self, attrs):
+        email = attrs["email"].lower()
+        account = User.objects.filter(email__iexact=email).first()
+        user = authenticate(
+            self.context.get("request"),
+            username=account.username if account else email,
+            password=attrs["password"],
+        )
+        if account is None or user is None:
+            raise serializers.ValidationError("Invalid email or password.")
+        return {"user": user}

@@ -23,6 +23,10 @@ class AccountsTests(APITestCase):
         data.update(changes)
         return self.client.post("/api/registration/", data, format="json")
 
+    def login(self, email="tester@example.test", password=None):
+        data = {"email": email, "password": password or self.password}
+        return self.client.post("/api/login/", data, format="json")
+
     def test_registration_creates_a_user_and_returns_a_token(self):
         response = self.registration()
         self.assertEqual(response.status_code, 201)
@@ -63,3 +67,27 @@ class AccountsTests(APITestCase):
         )
         self.assertEqual(self.registration().status_code, 400)
         self.assertEqual(User.objects.count(), 1)
+
+    def test_login_returns_the_existing_token(self):
+        registered = self.registration()
+        response = self.login(email="TESTER@EXAMPLE.TEST")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), registered.json())
+
+    def test_login_also_accepts_an_account_created_in_admin(self):
+        user = User.objects.create_user(
+            username="staff-name",
+            email="tester@example.test",
+            password=self.password,
+            first_name="Admin",
+        )
+        response = self.login()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["user_id"], user.pk)
+
+    def test_bad_credentials_and_inactive_accounts_return_400(self):
+        self.assertEqual(self.login().status_code, 400)
+        self.registration()
+        self.assertEqual(self.login(password="incorrect").status_code, 400)
+        User.objects.update(is_active=False)
+        self.assertEqual(self.login().status_code, 400)

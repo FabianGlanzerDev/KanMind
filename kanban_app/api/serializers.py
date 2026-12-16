@@ -125,3 +125,7 @@ class BoardDetailSerializer(serializers.ModelSerializer):
         model = Board
         fields = ("id", "title", "owner_id", "members", "tasks")
         read_only_fields = fields
+
+
+class EmailQuerySerializer(serializers.Serializer):
+    email = serializers.EmailField(max_length=254)

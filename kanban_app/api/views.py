@@ -1,10 +1,14 @@
-"""List, create and manage boards."""
+"""Manage boards and look up members by email."""
 
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Prefetch, Q
-from rest_framework import viewsets
+from django.shortcuts import get_object_or_404
+from rest_framework import generics, viewsets
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 
+from auth_app.api.serializers import UserSummarySerializer
 from kanban_app.models import Board
 
 from .permissions import BoardAccess
@@ -13,7 +17,10 @@ from .serializers import (
     BoardDetailSerializer,
     BoardEditSerializer,
     BoardSummarySerializer,
+    EmailQuerySerializer,
 )
+
+User = get_user_model()
 
 
 class BoardViewSet(viewsets.ModelViewSet):
@@ -46,3 +53,17 @@ class BoardViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def perform_create(self, serializer):
         serializer.save(owner=self.request.user)
+
+
+class EmailCheckView(generics.GenericAPIView):
+    queryset = User.objects.all()
+    serializer_class = UserSummarySerializer
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        query = EmailQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        user = get_object_or_404(
+            self.get_queryset(), email__iexact=query.validated_data["email"]
+        )
+        return Response(self.get_serializer(user).data)

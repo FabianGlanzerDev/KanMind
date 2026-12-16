@@ -1,4 +1,4 @@
-"""Check board listing, creation, details and membership."""
+"""Check board operations and member lookup."""
 
 from kanban_app.models import Board, Comment
 
@@ -135,3 +135,30 @@ class BoardTests(KanbanTestCase):
         self.assertEqual(response.content, b"")
         self.assertFalse(Board.objects.filter(pk=self.board.pk).exists())
         self.assertFalse(Comment.objects.filter(pk=comment.pk).exists())
+
+    def test_email_check_returns_a_known_user_case_insensitively(self):
+        self.sign_in(self.owner)
+        data = {"email": "MEMBER@EXAMPLE.TEST"}
+        response = self.client.get("/api/email-check/", data)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {
+                "id": self.member.pk,
+                "email": self.member.email,
+                "fullname": "Member Example",
+            },
+        )
+
+    def test_email_check_distinguishes_invalid_and_missing_emails(self):
+        self.sign_in(self.owner)
+        for email, status in (
+            ("", 400),
+            ("invalid", 400),
+            ("no@ex.test", 404),
+        ):
+            with self.subTest(email=email):
+                response = self.client.get(
+                    "/api/email-check/", {"email": email}
+                )
+                self.assertEqual(response.status_code, status)

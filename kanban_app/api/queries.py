@@ -1,4 +1,4 @@
-"""Calculate totals for the board overview."""
+"""Reusable database queries for the board and task responses."""
 
 from django.db.models import Count, Q
 
@@ -16,3 +16,21 @@ def board_statistics(boards):
             "tasks", filter=Q(tasks__priority=Task.Priority.HIGH)
         ),
     )
+
+
+def tasks_with_details():
+    """Fetch task users and comment counts without a query for each row."""
+    return Task.objects.select_related("assignee", "reviewer").annotate(
+        comments_count=Count("comments")
+    )
+
+
+def clear_removed_assignments(board):
+    """Keep assignment and review roles within the current membership."""
+    members = board.members.values("pk")
+    board.tasks.exclude(assignee__isnull=True).exclude(
+        assignee_id__in=members
+    ).update(assignee=None)
+    board.tasks.exclude(reviewer__isnull=True).exclude(
+        reviewer_id__in=members
+    ).update(reviewer=None)

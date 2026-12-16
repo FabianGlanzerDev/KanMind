@@ -7,6 +7,17 @@ from rest_framework import serializers
 User = get_user_model()
 
 
+class UserSummarySerializer(serializers.ModelSerializer):
+    """The user fields shared by invitations, boards and tasks."""
+
+    fullname = serializers.CharField(source="get_full_name", read_only=True)
+
+    class Meta:
+        model = User
+        fields = ("id", "email", "fullname")
+        read_only_fields = fields
+
+
 class RegistrationSerializer(serializers.ModelSerializer):
     fullname = serializers.CharField(max_length=150, write_only=True)
     email = serializers.EmailField(max_length=150)

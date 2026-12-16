@@ -1,9 +1,13 @@
-"""Validate board input and serialize its summary."""
+"""Validate board input and serialize summaries and detail."""
 
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from rest_framework import serializers
 
-from kanban_app.models import Board
+from auth_app.api.serializers import UserSummarySerializer
+from kanban_app.models import Board, Task
+
+from .queries import clear_removed_assignments
 
 User = get_user_model()
 
@@ -37,3 +41,87 @@ class BoardSummarySerializer(BoardMembersSerializer):
             "tasks_high_prio_count",
             "owner_id",
         )
+
+
+class BoardEditSerializer(BoardMembersSerializer):
+    owner_data = UserSummarySerializer(source="owner", read_only=True)
+    members_data = UserSummarySerializer(
+        source="members", many=True, read_only=True
+    )
+
+    class Meta:
+        model = Board
+        fields = ("id", "title", "members", "owner_data", "members_data")
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        update_members = "members" in validated_data
+        board = super().update(instance, validated_data)
+        if update_members:
+            clear_removed_assignments(board)
+        return board
+
+
+class TaskEditResultSerializer(serializers.ModelSerializer):
+    assignee = UserSummarySerializer(read_only=True)
+    reviewer = UserSummarySerializer(read_only=True)
+
+    class Meta:
+        model = Task
+        fields = (
+            "id",
+            "title",
+            "description",
+            "status",
+            "priority",
+            "assignee",
+            "reviewer",
+            "due_date",
+        )
+        read_only_fields = fields
+
+
+class TaskSerializer(TaskEditResultSerializer):
+    comments_count = serializers.IntegerField(read_only=True, default=0)
+
+    class Meta(TaskEditResultSerializer.Meta):
+        fields = (
+            "id",
+            "board",
+            "title",
+            "description",
+            "status",
+            "priority",
+            "assignee",
+            "reviewer",
+            "due_date",
+            "comments_count",
+        )
+        read_only_fields = fields
+
+
+class BoardTaskSerializer(TaskSerializer):
+    class Meta(TaskSerializer.Meta):
+        fields = (
+            "id",
+            "title",
+            "description",
+            "status",
+            "priority",
+            "assignee",
+            "reviewer",
+            "due_date",
+            "comments_count",
+        )
+        read_only_fields = fields
+
+
+class BoardDetailSerializer(serializers.ModelSerializer):
+    owner_id = serializers.IntegerField(read_only=True)
+    members = UserSummarySerializer(many=True, read_only=True)
+    tasks = BoardTaskSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Board
+        fields = ("id", "title", "owner_id", "members", "tasks")
+        read_only_fields = fields

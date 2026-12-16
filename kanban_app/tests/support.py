@@ -34,6 +34,9 @@ class KanbanTestCase(APITestCase):
         token, _ = Token.objects.get_or_create(user=user)
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
 
+    def board_url(self, board=None):
+        return f"/api/boards/{(board or self.board).pk}/"
+
     def add_task(self, board=None, **changes):
         data = {
             "board": board or self.board,

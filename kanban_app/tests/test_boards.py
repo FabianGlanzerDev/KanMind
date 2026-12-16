@@ -1,4 +1,6 @@
-"""Check board listing and creation."""
+"""Check board listing, creation, details and membership."""
+
+from kanban_app.models import Board, Comment
 
 from .support import KanbanTestCase
 
@@ -69,3 +71,67 @@ class BoardTests(KanbanTestCase):
         )
         self.assertEqual(empty.status_code, 201)
         self.assertEqual(empty.data["member_count"], 0)
+
+    def test_owner_can_read_board_even_without_membership(self):
+        task = self.add_task(assignee=self.member)
+        Comment.objects.create(task=task, author=self.member, content="Ready")
+        self.sign_in(self.owner)
+        response = self.client.get(self.board_url())
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            set(response.data), {"id", "title", "owner_id", "members", "tasks"}
+        )
+        task_data = response.data["tasks"][0]
+        self.assertNotIn("board", task_data)
+        self.assertEqual(task_data["comments_count"], 1)
+        self.assertEqual(task_data["assignee"]["fullname"], "Member Example")
+
+    def test_member_can_rename_a_board_without_replacing_members(self):
+        self.sign_in(self.member)
+        result = self.client.patch(self.board_url(), {"title": "Renamed"})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(
+            set(result.data), {"id", "title", "owner_data", "members_data"}
+        )
+        self.assertEqual(result.data["members_data"][0]["id"], self.member.pk)
+        self.assertEqual(result.data["owner_data"]["id"], self.owner.pk)
+
+    def test_membership_replacement_clears_outdated_task_roles(self):
+        task = self.add_task(assignee=self.member, reviewer=self.member)
+        self.sign_in(self.member)
+        result = self.client.patch(
+            self.board_url(), {"members": [self.owner.pk]}, format="json"
+        )
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.data["members_data"][0]["id"], self.owner.pk)
+        task.refresh_from_db()
+        self.assertIsNone(task.assignee_id)
+        self.assertIsNone(task.reviewer_id)
+        self.assertEqual(self.client.get(self.board_url()).status_code, 403)
+
+    def test_outsider_cannot_read_or_change_a_board(self):
+        self.sign_in(self.outside)
+        self.assertEqual(self.client.get(self.board_url()).status_code, 403)
+        self.assertEqual(
+            self.client.patch(
+                self.board_url(), {"title": "Changed"}
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get("/api/boards/987654/").status_code, 404
+        )
+
+    def test_only_the_owner_can_delete_a_board_and_its_contents(self):
+        task = self.add_task()
+        comment = Comment.objects.create(
+            task=task, author=self.member, content="A comment"
+        )
+        self.sign_in(self.member)
+        self.assertEqual(self.client.delete(self.board_url()).status_code, 403)
+        self.sign_in(self.owner)
+        response = self.client.delete(self.board_url())
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(response.content, b"")
+        self.assertFalse(Board.objects.filter(pk=self.board.pk).exists())
+        self.assertFalse(Comment.objects.filter(pk=comment.pk).exists())

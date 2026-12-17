@@ -5,6 +5,7 @@ from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, status, viewsets
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -24,6 +25,12 @@ from .serializers import (
 )
 
 User = get_user_model()
+
+
+def is_numeric_path_id(value):
+    """Match the digit format of Django's integer path converter."""
+    text = str(value)
+    return text.isascii() and text.isdecimal()
 
 
 class BoardViewSet(viewsets.ModelViewSet):
@@ -76,6 +83,13 @@ class TaskViewSet(viewsets.ModelViewSet):
     serializer_class = TaskInputSerializer
     permission_classes = [IsAuthenticated, TaskAccess]
 
+    def get_object(self):
+        if not is_numeric_path_id(self.kwargs["pk"]):
+            if self.action == "destroy":
+                raise ValidationError({"task_id": "Enter a numeric task ID."})
+            raise NotFound()
+        return super().get_object()
+
     @transaction.atomic
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -94,3 +108,19 @@ class TaskViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(task, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         return Response(TaskEditResultSerializer(serializer.save()).data)
+
+
+class PersonalTaskList(generics.ListAPIView):
+    queryset = Task.objects.all()
+    serializer_class = TaskSerializer
+    permission_classes = [IsAuthenticated]
+    pagination_class = None
+    assignment = "assignee"
+
+    def get_queryset(self):
+        """Show the current user's role only on boards they still belong to."""
+        user = self.request.user
+        return tasks_with_details().filter(
+            board_id__in=user.member_boards.values("pk"),
+            **{self.assignment: user},
+        )

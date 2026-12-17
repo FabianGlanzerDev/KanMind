@@ -1,4 +1,4 @@
-"""Check task creation, updates and board membership."""
+"""Check task creation, updates, deletion and the personal queues."""
 
 from kanban_app.models import Task
 
@@ -96,3 +96,42 @@ class TaskTests(KanbanTestCase):
             ).status_code,
             404,
         )
+
+    def test_delete_distinguishes_invalid_and_missing_task_ids(self):
+        self.sign_in(self.owner)
+        invalid = self.client.delete("/api/tasks/invalid/")
+        self.assertEqual(invalid.status_code, 400)
+        self.assertIn("task_id", invalid.data)
+        self.assertEqual(
+            self.client.delete("/api/tasks/987654/").status_code, 404
+        )
+
+    def test_only_the_creator_or_board_owner_can_delete(self):
+        task = self.add_task()
+        own_task = self.add_task(title="A second task")
+        self.sign_in(self.outside)
+        self.assertEqual(
+            self.client.delete(self.task_url(task)).status_code, 403
+        )
+        self.sign_in(self.owner)
+        removed = self.client.delete(self.task_url(task))
+        self.assertEqual(removed.status_code, 204)
+        self.sign_in(self.member)
+        self.assertEqual(
+            self.client.delete(self.task_url(own_task)).status_code, 204
+        )
+
+    def test_personal_queues_filter_separately_and_respect_membership(self):
+        assigned = self.add_task(assignee=self.member)
+        reviewing = self.add_task(reviewer=self.member)
+        self.add_task(board=self.other_board, assignee=self.member)
+        self.sign_in(self.member)
+        for path, task in (
+            ("assigned-to-me", assigned),
+            ("reviewing", reviewing),
+        ):
+            with self.subTest(path=path):
+                result = self.client.get(f"/api/tasks/{path}/")
+                self.assertEqual(result.status_code, 200)
+                self.assertEqual([row["id"] for row in result.data], [task.pk])
+                self.assertEqual(result.data[0]["board"], self.board.pk)

@@ -157,12 +157,16 @@ class TaskInputSerializer(serializers.ModelSerializer):
         )
 
     def validate_board(self, board_id):
-        return get_object_or_404(Board, pk=board_id)
+        if self.instance is None:
+            return get_object_or_404(Board, pk=board_id)
+        if self.instance.board_id != board_id:
+            raise serializers.ValidationError("The board cannot be changed.")
+        return self.instance.board
 
     def validate(self, attrs):
-        board = attrs["board"]
+        board = self.instance.board if self.instance else attrs["board"]
         for field in ("assignee", "reviewer"):
-            person = attrs.get(field)
+            person = attrs.get(field, getattr(self.instance, field, None))
             if person and not board.members.filter(pk=person.pk).exists():
                 raise serializers.ValidationError(
                     {f"{field}_id": "The user must be a board member."}

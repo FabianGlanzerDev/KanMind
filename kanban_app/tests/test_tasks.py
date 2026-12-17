@@ -1,4 +1,4 @@
-"""Check task creation and board membership."""
+"""Check task creation, updates and board membership."""
 
 from kanban_app.models import Task
 
@@ -59,3 +59,40 @@ class TaskTests(KanbanTestCase):
                 response = self.submit_task(**{field: self.outside.pk})
                 self.assertEqual(response.status_code, 400)
                 self.assertIn(field, response.data)
+
+    def test_task_edit_accepts_the_existing_board_and_nullable_roles(self):
+        task = self.add_task(assignee=self.member)
+        self.sign_in(self.member)
+        data = {"status": "done", "board": self.board.pk, "assignee_id": None}
+        response = self.client.patch(self.task_url(task), data, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("board", response.data)
+        self.assertNotIn("comments_count", response.data)
+        self.assertIsNone(response.data["assignee"])
+        task.refresh_from_db()
+        self.assertEqual(task.status, "done")
+
+    def test_task_edit_cannot_move_a_task_or_assign_an_outsider(self):
+        task = self.add_task()
+        self.sign_in(self.member)
+        for data in (
+            {"board": self.other_board.pk},
+            {"reviewer_id": self.outside.pk},
+        ):
+            with self.subTest(data=data):
+                result = self.client.patch(self.task_url(task), data)
+                self.assertEqual(result.status_code, 400)
+        task.refresh_from_db()
+        self.assertEqual(task.board_id, self.board.pk)
+
+    def test_owner_without_membership_cannot_edit_a_task(self):
+        task = self.add_task()
+        self.sign_in(self.owner)
+        response = self.client.patch(self.task_url(task), {"status": "done"})
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(
+            self.client.patch(
+                "/api/tasks/987654/", {"status": "done"}
+            ).status_code,
+            404,
+        )

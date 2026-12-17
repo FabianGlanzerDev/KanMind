@@ -48,3 +48,7 @@ class KanbanTestCase(APITestCase):
         }
         data.update(changes)
         return Task.objects.create(**data)
+
+    @staticmethod
+    def task_url(task):
+        return f"/api/tasks/{task.pk}/"

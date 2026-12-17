@@ -1,4 +1,4 @@
-"""Manage boards, look up members and create tasks."""
+"""Manage boards and tasks, and look up members."""
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
@@ -18,6 +18,7 @@ from .serializers import (
     BoardEditSerializer,
     BoardSummarySerializer,
     EmailQuerySerializer,
+    TaskEditResultSerializer,
     TaskInputSerializer,
     TaskSerializer,
 )
@@ -86,3 +87,10 @@ class TaskViewSet(viewsets.ModelViewSet):
         return Response(
             TaskSerializer(task).data, status=status.HTTP_201_CREATED
         )
+
+    @transaction.atomic
+    def partial_update(self, request, *args, **kwargs):
+        task = self.get_object()
+        serializer = self.get_serializer(task, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        return Response(TaskEditResultSerializer(serializer.save()).data)

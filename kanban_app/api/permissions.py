@@ -1,4 +1,4 @@
-"""Access rules for boards and task creation."""
+"""Access rules for boards and tasks."""
 
 from rest_framework.permissions import BasePermission
 
@@ -16,5 +16,7 @@ class BoardAccess(BasePermission):
         return is_owner or is_member(board, request.user)
 
 class TaskAccess(BasePermission):
-    def has_object_permission(self, request, view, board):
-        return is_member(board, request.user)
+    def has_object_permission(self, request, view, obj):
+        if view.action == "create":
+            return is_member(obj, request.user)
+        return is_member(obj.board, request.user)

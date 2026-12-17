@@ -1,4 +1,4 @@
-"""Manage boards and tasks, and look up members."""
+"""Manage boards, tasks and comments, and look up members."""
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
@@ -10,14 +10,15 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from auth_app.api.serializers import UserSummarySerializer
-from kanban_app.models import Board, Task
+from kanban_app.models import Board, Comment, Task
 
-from .permissions import BoardAccess, TaskAccess
+from .permissions import BoardAccess, CommentAccess, TaskAccess
 from .queries import board_statistics, tasks_with_details
 from .serializers import (
     BoardDetailSerializer,
     BoardEditSerializer,
     BoardSummarySerializer,
+    CommentSerializer,
     EmailQuerySerializer,
     TaskEditResultSerializer,
     TaskInputSerializer,
@@ -123,4 +124,20 @@ class PersonalTaskList(generics.ListAPIView):
         return tasks_with_details().filter(
             board_id__in=user.member_boards.values("pk"),
             **{self.assignment: user},
+        )
+
+
+class CommentViewSet(viewsets.ModelViewSet):
+    queryset = Comment.objects.select_related("author")
+    serializer_class = CommentSerializer
+    permission_classes = [IsAuthenticated, CommentAccess]
+    pagination_class = None
+
+    def get_queryset(self):
+        """List comments for the requested task."""
+        return super().get_queryset().filter(task_id=self.kwargs["task_id"])
+
+    def perform_create(self, serializer):
+        serializer.save(
+            task_id=self.kwargs["task_id"], author=self.request.user
         )

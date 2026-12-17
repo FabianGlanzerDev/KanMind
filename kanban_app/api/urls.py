@@ -2,7 +2,13 @@
 
 from django.urls import path
 
-from .views import BoardViewSet, EmailCheckView, PersonalTaskList, TaskViewSet
+from .views import (
+    BoardViewSet,
+    CommentViewSet,
+    EmailCheckView,
+    PersonalTaskList,
+    TaskViewSet,
+)
 
 board_list = BoardViewSet.as_view({"get": "list", "post": "create"})
 board_detail = BoardViewSet.as_view(
@@ -13,6 +19,8 @@ new_task = TaskViewSet.as_view({"post": "create"})
 task_detail = TaskViewSet.as_view(
     {"patch": "partial_update", "delete": "destroy"}
 )
+
+comments = CommentViewSet.as_view({"get": "list", "post": "create"})
 
 urlpatterns = [
     path("boards/", board_list, name="board-list"),
@@ -30,4 +38,5 @@ urlpatterns = [
         name="tasks-reviewing",
     ),
     path("tasks/<str:pk>/", task_detail, name="task-detail"),
+    path("tasks/<int:task_id>/comments/", comments, name="task-comments"),
 ]

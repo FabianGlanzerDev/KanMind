@@ -1,6 +1,9 @@
-"""Access rules for boards and tasks."""
+"""Access rules for boards, tasks and comments."""
 
+from django.shortcuts import get_object_or_404
 from rest_framework.permissions import BasePermission
+
+from kanban_app.models import Task
 
 
 def is_member(board, user):
@@ -23,3 +26,11 @@ class TaskAccess(BasePermission):
         if view.action == "destroy":
             return request.user.pk in (obj.creator_id, obj.board.owner_id)
         return is_member(obj.board, request.user)
+
+
+class CommentAccess(BasePermission):
+    def has_permission(self, request, view):
+        task = get_object_or_404(
+            Task.objects.select_related("board"), pk=view.kwargs["task_id"]
+        )
+        return is_member(task.board, request.user)

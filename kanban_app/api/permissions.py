@@ -1,4 +1,4 @@
-"""Access rules for board detail, updates and deletion."""
+"""Access rules for boards and task creation."""
 
 from rest_framework.permissions import BasePermission
 
@@ -14,3 +14,7 @@ class BoardAccess(BasePermission):
         if view.action == "destroy":
             return is_owner
         return is_owner or is_member(board, request.user)
+
+class TaskAccess(BasePermission):
+    def has_object_permission(self, request, view, board):
+        return is_member(board, request.user)

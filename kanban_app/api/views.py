@@ -1,23 +1,25 @@
-"""Manage boards and look up members by email."""
+"""Manage boards, look up members and create tasks."""
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404
-from rest_framework import generics, viewsets
+from rest_framework import generics, status, viewsets
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from auth_app.api.serializers import UserSummarySerializer
-from kanban_app.models import Board
+from kanban_app.models import Board, Task
 
-from .permissions import BoardAccess
+from .permissions import BoardAccess, TaskAccess
 from .queries import board_statistics, tasks_with_details
 from .serializers import (
     BoardDetailSerializer,
     BoardEditSerializer,
     BoardSummarySerializer,
     EmailQuerySerializer,
+    TaskInputSerializer,
+    TaskSerializer,
 )
 
 User = get_user_model()
@@ -67,3 +69,20 @@ class EmailCheckView(generics.GenericAPIView):
             self.get_queryset(), email__iexact=query.validated_data["email"]
         )
         return Response(self.get_serializer(user).data)
+
+class TaskViewSet(viewsets.ModelViewSet):
+    queryset = Task.objects.select_related("board", "assignee", "reviewer")
+    serializer_class = TaskInputSerializer
+    permission_classes = [IsAuthenticated, TaskAccess]
+
+    @transaction.atomic
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        self.check_object_permissions(
+            request, serializer.validated_data["board"]
+        )
+        task = serializer.save(creator=request.user)
+        return Response(
+            TaskSerializer(task).data, status=status.HTTP_201_CREATED
+        )

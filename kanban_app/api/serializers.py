@@ -2,6 +2,7 @@
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.shortcuts import get_object_or_404
 from rest_framework import serializers
 
 from auth_app.api.serializers import UserSummarySerializer
@@ -125,6 +126,48 @@ class BoardDetailSerializer(serializers.ModelSerializer):
         model = Board
         fields = ("id", "title", "owner_id", "members", "tasks")
         read_only_fields = fields
+
+
+class TaskInputSerializer(serializers.ModelSerializer):
+    board = serializers.IntegerField(min_value=1)
+    assignee_id = serializers.PrimaryKeyRelatedField(
+        source="assignee",
+        queryset=User.objects.all(),
+        allow_null=True,
+        required=False,
+    )
+    reviewer_id = serializers.PrimaryKeyRelatedField(
+        source="reviewer",
+        queryset=User.objects.all(),
+        allow_null=True,
+        required=False,
+    )
+
+    class Meta:
+        model = Task
+        fields = (
+            "board",
+            "title",
+            "description",
+            "status",
+            "priority",
+            "assignee_id",
+            "reviewer_id",
+            "due_date",
+        )
+
+    def validate_board(self, board_id):
+        return get_object_or_404(Board, pk=board_id)
+
+    def validate(self, attrs):
+        board = attrs["board"]
+        for field in ("assignee", "reviewer"):
+            person = attrs.get(field)
+            if person and not board.members.filter(pk=person.pk).exists():
+                raise serializers.ValidationError(
+                    {f"{field}_id": "The user must be a board member."}
+                )
+        return attrs
 
 
 class EmailQuerySerializer(serializers.Serializer):

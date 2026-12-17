@@ -1,4 +1,4 @@
-"""Manage boards, tasks and comments, and look up members."""
+"""Endpoints for the board overview, tasks and comments."""
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
@@ -79,6 +79,7 @@ class EmailCheckView(generics.GenericAPIView):
         )
         return Response(self.get_serializer(user).data)
 
+
 class TaskViewSet(viewsets.ModelViewSet):
     queryset = Task.objects.select_related("board", "assignee", "reviewer")
     serializer_class = TaskInputSerializer
@@ -132,9 +133,16 @@ class CommentViewSet(viewsets.ModelViewSet):
     serializer_class = CommentSerializer
     permission_classes = [IsAuthenticated, CommentAccess]
     pagination_class = None
+    lookup_url_kwarg = "comment_id"
+
+    def destroy(self, request, *args, **kwargs):
+        for name in ("task_id", "comment_id"):
+            if not is_numeric_path_id(kwargs[name]):
+                raise ValidationError({name: "Enter a numeric ID."})
+        return super().destroy(request, *args, **kwargs)
 
     def get_queryset(self):
-        """List comments for the requested task."""
+        """A comment ID can only resolve inside the requested task."""
         return super().get_queryset().filter(task_id=self.kwargs["task_id"])
 
     def perform_create(self, serializer):

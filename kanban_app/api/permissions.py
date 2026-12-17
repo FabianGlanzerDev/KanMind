@@ -30,7 +30,12 @@ class TaskAccess(BasePermission):
 
 class CommentAccess(BasePermission):
     def has_permission(self, request, view):
+        if view.action not in ("list", "create"):
+            return True
         task = get_object_or_404(
             Task.objects.select_related("board"), pk=view.kwargs["task_id"]
         )
         return is_member(task.board, request.user)
+
+    def has_object_permission(self, request, view, comment):
+        return comment.author_id == request.user.pk

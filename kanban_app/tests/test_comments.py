@@ -51,3 +51,29 @@ class CommentTests(KanbanTestCase):
         self.assertEqual(
             self.client.get("/api/tasks/987654/comments/").status_code, 404
         )
+
+    def test_delete_validates_both_comment_path_ids(self):
+        self.sign_in(self.member)
+        for url, field in (
+            (f"{self.comments_url}invalid/", "comment_id"),
+            ("/api/tasks/invalid/comments/1/", "task_id"),
+        ):
+            with self.subTest(field=field):
+                response = self.client.delete(url)
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(field, response.data)
+
+    def test_comment_can_only_be_deleted_by_its_author_in_the_right_task(self):
+        comment = Comment.objects.create(
+            task=self.task, author=self.member, content="Delete test"
+        )
+        url = f"{self.comments_url}{comment.pk}/"
+        self.sign_in(self.owner)
+        self.assertEqual(self.client.delete(url).status_code, 403)
+        self.sign_in(self.member)
+        another_task = self.add_task(title="Another task")
+        wrong_url = self.task_url(another_task) + f"comments/{comment.pk}/"
+        self.assertEqual(self.client.delete(wrong_url).status_code, 404)
+        removed = self.client.delete(url)
+        self.assertEqual(removed.status_code, 204)
+        self.assertEqual(removed.content, b"")

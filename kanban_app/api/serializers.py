@@ -1,4 +1,4 @@
-"""Validate board input and serialize summaries and detail."""
+"""Translate board and task data between Python objects and JSON."""
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
@@ -6,7 +6,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework import serializers
 
 from auth_app.api.serializers import UserSummarySerializer
-from kanban_app.models import Board, Task
+from kanban_app.models import Board, Comment, Task
 
 from .queries import clear_removed_assignments
 
@@ -172,6 +172,17 @@ class TaskInputSerializer(serializers.ModelSerializer):
                     {f"{field}_id": "The user must be a board member."}
                 )
         return attrs
+
+
+class CommentSerializer(serializers.ModelSerializer):
+    author = serializers.CharField(
+        source="author.get_full_name", read_only=True
+    )
+
+    class Meta:
+        model = Comment
+        fields = ("id", "created_at", "author", "content")
+        read_only_fields = ("id", "created_at", "author")
 
 
 class EmailQuerySerializer(serializers.Serializer):

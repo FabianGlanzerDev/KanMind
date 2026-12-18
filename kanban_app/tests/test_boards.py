@@ -1,4 +1,4 @@
-"""Check board operations and member lookup."""
+"""Check board summaries, details, membership and invitations."""
 
 from kanban_app.models import Board, Comment
 

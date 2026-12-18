@@ -1,4 +1,4 @@
-"""Test local demo fixtures."""
+"""Test anonymous access, frontend CORS, Django admin and demo fixtures."""
 
 from io import StringIO
 
@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
+from rest_framework.test import APITestCase
 
 from kanban_app.management.commands.seed_demo import (
     BOARD_TITLE,
@@ -17,6 +18,43 @@ from kanban_app.models import Board, Comment, Task
 
 User = get_user_model()
 FAST_HASHER = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+PROTECTED_ROUTES = {
+    "get": [
+        "boards/",
+        "boards/1/",
+        "email-check/",
+        "tasks/assigned-to-me/",
+        "tasks/reviewing/",
+        "tasks/1/comments/",
+    ],
+    "post": ["boards/", "tasks/", "tasks/1/comments/"],
+    "patch": ["boards/1/", "tasks/1/"],
+    "delete": ["boards/1/", "tasks/1/", "tasks/1/comments/1/"],
+}
+
+
+class ApiAccessTests(APITestCase):
+    def test_all_kanban_operations_require_an_api_token(self):
+        for method, paths in PROTECTED_ROUTES.items():
+            for path in paths:
+                with self.subTest(method=method, path=path):
+                    response = getattr(self.client, method)(f"/api/{path}")
+                    self.assertEqual(response.status_code, 401)
+
+    def test_live_server_can_send_a_token_preflight(self):
+        origin = "http://127.0.0.1:5500"
+        headers = {
+            "origin": origin,
+            "access-control-request-method": "GET",
+            "access-control-request-headers": "authorization",
+        }
+        response = self.client.options("/api/boards/", headers=headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.headers["Access-Control-Allow-Origin"], origin
+        )
+        allowed = response.headers["Access-Control-Allow-Headers"]
+        self.assertIn("authorization", allowed)
 
 
 @override_settings(DEBUG=True, PASSWORD_HASHERS=FAST_HASHER)
@@ -49,3 +87,16 @@ class DemoTests(TestCase):
     def test_seed_is_disabled_outside_development(self):
         with self.assertRaises(CommandError):
             self.seed()
+
+
+@override_settings(PASSWORD_HASHERS=FAST_HASHER)
+class AdminTests(TestCase):
+    def test_admin_lists_all_three_kanban_models(self):
+        admin = User.objects.create_superuser(
+            username="admin", email="admin@example.test", password="Local-42"
+        )
+        self.client.force_login(admin)
+        for model in ("board", "task", "comment"):
+            with self.subTest(model=model):
+                url = f"/admin/kanban_app/{model}/"
+                self.assertEqual(self.client.get(url).status_code, 200)

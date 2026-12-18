@@ -5,6 +5,8 @@ from django.db import models
 
 
 class Board(models.Model):
+    """Represent a workspace with an owner and members."""
+
     title = models.CharField(max_length=255)
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -18,20 +20,29 @@ class Board(models.Model):
     )
 
     class Meta:
+        """Set the default board ordering."""
+
         ordering = ["id"]
 
     def __str__(self):
+        """Display the board title."""
         return self.title
 
 
 class Task(models.Model):
+    """Represent a work item on a board."""
+
     class Status(models.TextChoices):
+        """Define the available workflow stages."""
+
         TO_DO = "to-do", "To do"
         IN_PROGRESS = "in-progress", "In progress"
         REVIEW = "review", "Review"
         DONE = "done", "Done"
 
     class Priority(models.TextChoices):
+        """Define the available priority levels."""
+
         LOW = "low", "Low"
         MEDIUM = "medium", "Medium"
         HIGH = "high", "High"
@@ -67,13 +78,18 @@ class Task(models.Model):
     )
 
     class Meta:
+        """Set the default task ordering."""
+
         ordering = ["id"]
 
     def __str__(self):
+        """Display the task title."""
         return self.title
 
 
 class Comment(models.Model):
+    """Represent a message written on a task."""
+
     task = models.ForeignKey(
         Task, on_delete=models.CASCADE, related_name="comments"
     )
@@ -86,7 +102,10 @@ class Comment(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        """Order comments by creation time and ID."""
+
         ordering = ["created_at", "id"]
 
     def __str__(self):
+        """Display a short preview of the comment."""
         return self.content[:60]

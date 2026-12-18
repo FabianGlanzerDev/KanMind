@@ -30,12 +30,14 @@ def demo_user(email, first_name, password=None):
 
 
 def has_demo_password(user, password):
+    """Check whether an existing account matches the demo login."""
     if password is None:
         return not user.has_usable_password()
     return user.check_password(password)
 
 
 def create_task(board, title, status, **users):
+    """Create a sample task with a due date and assigned users."""
     return board.tasks.create(
         title=title,
         description="An example task for the course frontend.",
@@ -48,6 +50,7 @@ def create_task(board, title, status, **users):
 
 
 def populate_board(board, guest, reviewer):
+    """Add demo members, tasks and a sample comment."""
     board.members.add(guest, reviewer)
     tasks = (
         ("Draft the landing page", Task.Status.TO_DO, guest, None),
@@ -62,10 +65,13 @@ def populate_board(board, guest, reviewer):
 
 
 class Command(BaseCommand):
+    """Create local demonstration data on demand."""
+
     help = "Create a guest account and a demo board for local development."
 
     @transaction.atomic
     def handle(self, *args, **options):
+        """Create the demo workspace once in development mode."""
         if not settings.DEBUG:
             raise CommandError("The demo is only available in development.")
         guest = demo_user(GUEST_EMAIL, "Guest", GUEST_PASSWORD)

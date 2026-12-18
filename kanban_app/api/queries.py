@@ -1,8 +1,13 @@
-"""Reusable database queries for the board and task responses."""
+"""Database queries and ID validation for Kanban endpoints."""
 
 from django.db.models import Count, Q
 
 from kanban_app.models import Task
+
+
+def is_numeric_path_id(value):
+    """Check that a URL ID contains only ASCII digits."""
+    return value.isascii() and value.isdecimal()
 
 
 def board_statistics(boards):

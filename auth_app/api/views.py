@@ -22,12 +22,15 @@ def account_response(user):
 
 
 class RegistrationView(GenericAPIView):
+    """Provide the public registration endpoint."""
+
     authentication_classes = []
     permission_classes = [permissions.AllowAny]
     serializer_class = RegistrationSerializer
 
     @transaction.atomic
     def post(self, request):
+        """Create an account and return its authentication token."""
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         return Response(
@@ -37,11 +40,14 @@ class RegistrationView(GenericAPIView):
 
 
 class LoginView(GenericAPIView):
+    """Provide the public login endpoint."""
+
     authentication_classes = []
     permission_classes = [permissions.AllowAny]
     serializer_class = LoginSerializer
 
     def post(self, request):
+        """Authenticate credentials and return the user token."""
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.validated_data["user"]

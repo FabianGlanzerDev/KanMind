@@ -6,6 +6,8 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
+    """Create the initial board, task and comment tables."""
+
     initial = True
 
     dependencies = [

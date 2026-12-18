@@ -3,9 +3,9 @@
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Prefetch, Q
-from django.shortcuts import get_object_or_404
-from rest_framework import generics, status, viewsets
+from rest_framework import generics, mixins, status, viewsets
 from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.generics import get_object_or_404
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -13,7 +13,7 @@ from auth_app.api.serializers import UserSummarySerializer
 from kanban_app.models import Board, Comment, Task
 
 from .permissions import BoardAccess, CommentAccess, TaskAccess
-from .queries import board_statistics, tasks_with_details
+from .queries import board_statistics, is_numeric_path_id, tasks_with_details
 from .serializers import (
     BoardDetailSerializer,
     BoardEditSerializer,
@@ -28,13 +28,9 @@ from .serializers import (
 User = get_user_model()
 
 
-def is_numeric_path_id(value):
-    """Match the digit format of Django's integer path converter."""
-    text = str(value)
-    return text.isascii() and text.isdecimal()
-
-
 class BoardViewSet(viewsets.ModelViewSet):
+    """Provide the standard board CRUD actions."""
+
     queryset = Board.objects.select_related("owner").prefetch_related(
         "members"
     )
@@ -43,6 +39,7 @@ class BoardViewSet(viewsets.ModelViewSet):
     pagination_class = None
 
     def get_queryset(self):
+        """Filter visible boards and load details for each action."""
         boards = super().get_queryset()
         if self.action == "list":
             user = self.request.user
@@ -54,7 +51,14 @@ class BoardViewSet(viewsets.ModelViewSet):
             )
         return boards
 
+    def get_object(self):
+        """Return a board only for a valid numeric URL ID."""
+        if not is_numeric_path_id(self.kwargs["pk"]):
+            raise NotFound()
+        return super().get_object()
+
     def get_serializer_class(self):
+        """Select the response format for each board action."""
         if self.action == "retrieve":
             return BoardDetailSerializer
         if self.action == "partial_update":
@@ -63,15 +67,19 @@ class BoardViewSet(viewsets.ModelViewSet):
 
     @transaction.atomic
     def perform_create(self, serializer):
+        """Save the board with the authenticated user as owner."""
         serializer.save(owner=self.request.user)
 
 
 class EmailCheckView(generics.GenericAPIView):
+    """Look up an account using its email address."""
+
     queryset = User.objects.all()
     serializer_class = UserSummarySerializer
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
+        """Validate the email and return the matching account."""
         query = EmailQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
         user = get_object_or_404(
@@ -80,22 +88,35 @@ class EmailCheckView(generics.GenericAPIView):
         return Response(self.get_serializer(user).data)
 
 
-class TaskViewSet(viewsets.ModelViewSet):
+class TaskViewSet(mixins.DestroyModelMixin, viewsets.GenericViewSet):
+    """Provide task creation, updates and deletion."""
+
     queryset = Task.objects.select_related("board", "assignee", "reviewer")
     serializer_class = TaskInputSerializer
     permission_classes = [IsAuthenticated, TaskAccess]
 
     def get_object(self):
+        """Validate task IDs before retrieving the requested task."""
         if not is_numeric_path_id(self.kwargs["pk"]):
             if self.action == "destroy":
                 raise ValidationError({"task_id": "Enter a numeric task ID."})
             raise NotFound()
         return super().get_object()
 
+    def validate_create_input(self, serializer):
+        """Convert a missing board validation error to HTTP 404."""
+        try:
+            serializer.is_valid(raise_exception=True)
+        except ValidationError as error:
+            if "does_not_exist" in error.get_codes().get("board", []):
+                raise NotFound("Board not found.") from error
+            raise
+
     @transaction.atomic
     def create(self, request, *args, **kwargs):
+        """Create a task after validating data and board access."""
         serializer = self.get_serializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
+        self.validate_create_input(serializer)
         self.check_object_permissions(
             request, serializer.validated_data["board"]
         )
@@ -106,6 +127,7 @@ class TaskViewSet(viewsets.ModelViewSet):
 
     @transaction.atomic
     def partial_update(self, request, *args, **kwargs):
+        """Save task changes and return the updated task fields."""
         task = self.get_object()
         serializer = self.get_serializer(task, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
@@ -113,6 +135,8 @@ class TaskViewSet(viewsets.ModelViewSet):
 
 
 class PersonalTaskList(generics.ListAPIView):
+    """List tasks assigned to the user or awaiting their review."""
+
     queryset = Task.objects.all()
     serializer_class = TaskSerializer
     permission_classes = [IsAuthenticated]
@@ -128,7 +152,14 @@ class PersonalTaskList(generics.ListAPIView):
         )
 
 
-class CommentViewSet(viewsets.ModelViewSet):
+class CommentViewSet(
+    mixins.ListModelMixin,
+    mixins.CreateModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet,
+):
+    """List, create and delete comments belonging to a task."""
+
     queryset = Comment.objects.select_related("author")
     serializer_class = CommentSerializer
     permission_classes = [IsAuthenticated, CommentAccess]
@@ -136,6 +167,7 @@ class CommentViewSet(viewsets.ModelViewSet):
     lookup_url_kwarg = "comment_id"
 
     def destroy(self, request, *args, **kwargs):
+        """Validate the URL IDs before deleting a comment."""
         for name in ("task_id", "comment_id"):
             if not is_numeric_path_id(kwargs[name]):
                 raise ValidationError({name: "Enter a numeric ID."})
@@ -146,6 +178,7 @@ class CommentViewSet(viewsets.ModelViewSet):
         return super().get_queryset().filter(task_id=self.kwargs["task_id"])
 
     def perform_create(self, serializer):
+        """Save the comment with its task and authenticated author."""
         serializer.save(
             task_id=self.kwargs["task_id"], author=self.request.user
         )

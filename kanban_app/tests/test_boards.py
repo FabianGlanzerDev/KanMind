@@ -6,6 +6,8 @@ from .support import KanbanTestCase
 
 
 class BoardTests(KanbanTestCase):
+    """Exercise board access, counters and member searches."""
+
     COUNT_FIELDS = (
         "member_count",
         "ticket_count",
@@ -14,6 +16,7 @@ class BoardTests(KanbanTestCase):
     )
 
     def test_board_lists_only_owned_and_joined_boards(self):
+        """List only boards visible to the authenticated user."""
         self.other_board.members.add(self.owner)
         self.sign_in(self.owner)
         ids = [row["id"] for row in self.client.get("/api/boards/").json()]
@@ -23,6 +26,7 @@ class BoardTests(KanbanTestCase):
         self.assertEqual(ids, [self.board.pk])
 
     def test_board_summary_counts_tasks_and_members_without_duplicates(self):
+        """Check that board totals count each record once."""
         self.board.members.add(self.owner)
         self.add_task()
         self.add_task(status="done", priority="low")
@@ -34,6 +38,7 @@ class BoardTests(KanbanTestCase):
         self.assertEqual(board["owner_id"], self.owner.pk)
 
     def test_board_creation_uses_authenticated_owner_and_member_ids(self):
+        """Verify the owner and members of a newly created board."""
         self.sign_in(self.owner)
         data = {
             "title": "New board",
@@ -46,6 +51,7 @@ class BoardTests(KanbanTestCase):
         self.assertEqual(response.data["member_count"], 2)
 
     def test_board_creation_validates_title_and_member_ids(self):
+        """Reject invalid board titles and unknown members."""
         self.sign_in(self.owner)
         invalid = (
             {"title": "", "members": []},
@@ -59,6 +65,7 @@ class BoardTests(KanbanTestCase):
                 self.assertEqual(response.status_code, 400)
 
     def test_board_creation_requires_members_but_accepts_an_empty_list(self):
+        """Require a member list and accept an empty one."""
         self.sign_in(self.owner)
         endpoint = "/api/boards/"
         missing = self.client.post(
@@ -73,6 +80,7 @@ class BoardTests(KanbanTestCase):
         self.assertEqual(empty.data["member_count"], 0)
 
     def test_owner_can_read_board_even_without_membership(self):
+        """Allow the owner to read board details without membership."""
         task = self.add_task(assignee=self.member)
         Comment.objects.create(task=task, author=self.member, content="Ready")
         self.sign_in(self.owner)
@@ -87,6 +95,7 @@ class BoardTests(KanbanTestCase):
         self.assertEqual(task_data["assignee"]["fullname"], "Member Example")
 
     def test_member_can_rename_a_board_without_replacing_members(self):
+        """Keep board membership after a title-only update."""
         self.sign_in(self.member)
         result = self.client.patch(self.board_url(), {"title": "Renamed"})
         self.assertEqual(result.status_code, 200)
@@ -97,6 +106,7 @@ class BoardTests(KanbanTestCase):
         self.assertEqual(result.data["owner_data"]["id"], self.owner.pk)
 
     def test_membership_replacement_clears_outdated_task_roles(self):
+        """Clear assignments when their user leaves the board."""
         task = self.add_task(assignee=self.member, reviewer=self.member)
         self.sign_in(self.member)
         result = self.client.patch(
@@ -110,6 +120,7 @@ class BoardTests(KanbanTestCase):
         self.assertEqual(self.client.get(self.board_url()).status_code, 403)
 
     def test_outsider_cannot_read_or_change_a_board(self):
+        """Reject board requests from unauthorized users."""
         self.sign_in(self.outside)
         self.assertEqual(self.client.get(self.board_url()).status_code, 403)
         self.assertEqual(
@@ -122,7 +133,16 @@ class BoardTests(KanbanTestCase):
             self.client.get("/api/boards/987654/").status_code, 404
         )
 
+    def test_board_detail_rejects_malformed_ids(self):
+        """Return 404 for invalid board IDs in detail operations."""
+        self.sign_in(self.owner)
+        url = "/api/boards/invalid/"
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.patch(url, {}).status_code, 404)
+        self.assertEqual(self.client.delete(url).status_code, 404)
+
     def test_only_the_owner_can_delete_a_board_and_its_contents(self):
+        """Restrict board deletion and remove related records."""
         task = self.add_task()
         comment = Comment.objects.create(
             task=task, author=self.member, content="A comment"
@@ -137,6 +157,7 @@ class BoardTests(KanbanTestCase):
         self.assertFalse(Comment.objects.filter(pk=comment.pk).exists())
 
     def test_email_check_returns_a_known_user_case_insensitively(self):
+        """Find an account regardless of email letter case."""
         self.sign_in(self.owner)
         data = {"email": "MEMBER@EXAMPLE.TEST"}
         response = self.client.get("/api/email-check/", data)
@@ -151,6 +172,7 @@ class BoardTests(KanbanTestCase):
         )
 
     def test_email_check_distinguishes_invalid_and_missing_emails(self):
+        """Return the appropriate error for invalid or unknown emails."""
         self.sign_in(self.owner)
         for email, status in (
             ("", 400),

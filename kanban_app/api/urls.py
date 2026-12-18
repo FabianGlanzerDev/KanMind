@@ -23,7 +23,7 @@ comment_detail = CommentViewSet.as_view({"delete": "destroy"})
 
 urlpatterns = [
     path("boards/", board_list, name="board-list"),
-    path("boards/<int:pk>/", board_detail, name="board-detail"),
+    path("boards/<str:pk>/", board_detail, name="board-detail"),
     path("email-check/", EmailCheckView.as_view(), name="email-check"),
     path("tasks/", new_task, name="task-create"),
     path(
@@ -37,7 +37,7 @@ urlpatterns = [
         name="tasks-reviewing",
     ),
     path("tasks/<str:pk>/", task_detail, name="task-detail"),
-    path("tasks/<int:task_id>/comments/", comments, name="task-comments"),
+    path("tasks/<str:task_id>/comments/", comments, name="task-comments"),
     path(
         "tasks/<str:task_id>/comments/<str:comment_id>/",
         comment_detail,
